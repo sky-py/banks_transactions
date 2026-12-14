@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
+from loguru import logger
 from adapters.banks.base import BankAdapter
 from domain.exceptions import BankAdapterError
 from domain.models import Transaction
@@ -132,8 +133,13 @@ class UniversalAdapter(BankAdapter):
                     raise BankAdapterError(f'Universal export failed for {self.source_name}: {line.strip()}')
 
     def _read_transactions_file(self) -> list[dict]:
+        # The autoclient deletes old statement files before export and creates no files
+        # when the period has no transactions, so a missing file after a successful run means "no data".
         if not self.transactions_file.exists():
-            raise FileNotFoundError(f'Universal transactions file not found: {self.transactions_file}')
+            logger.bind(area='request', source_name=self.source_name).debug(
+                f'Universal transactions file not found, assuming no transactions: {self.transactions_file}'
+            )
+            return []
 
         with self.transactions_file.open(mode='r', newline='', encoding='cp1251') as csv_file:
             reader = csv.DictReader(csv_file, delimiter=';')
